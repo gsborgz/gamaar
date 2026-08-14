@@ -24,6 +24,7 @@ pub fn create_category(library_path: String, name: String) -> Result<Category, S
     let category = Category {
         id: format!("cat_{}", Uuid::new_v4().simple()),
         name,
+        favorite: false,
         created_at: Utc::now().to_rfc3339(),
     };
     catalog.categories.push(category.clone());
@@ -49,6 +50,23 @@ pub fn rename_category(library_path: String, id: String, name: String) -> Result
     entry.name = name;
     catalog::save(&path, &catalog)?;
     Ok(())
+}
+
+/// Favoritar uma categoria e o que a torna um item fixo no sidebar.
+#[tauri::command]
+pub fn toggle_favorite(library_path: String, id: String) -> Result<Category, String> {
+    let path = PathBuf::from(library_path);
+    let mut catalog = catalog::load(&path)?;
+
+    let entry = catalog
+        .categories
+        .iter_mut()
+        .find(|c| c.id == id)
+        .ok_or_else(|| "Categoria nao encontrada.".to_string())?;
+    entry.favorite = !entry.favorite;
+    let updated = entry.clone();
+    catalog::save(&path, &catalog)?;
+    Ok(updated)
 }
 
 /// Remove a categoria e limpa as referencias em videos.categoryIds.

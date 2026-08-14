@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "JustWatch",
+  "productName": "Marquee",
   "version": "0.1.0",
-  "identifier": "com.justwatch.app",
+  "identifier": "com.marquee.app",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "JustWatch",
+        "title": "Marquee",
         "width": 1280,
         "height": 800
       }
@@ -24,6 +24,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "externalBin": ["binaries/mpv"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

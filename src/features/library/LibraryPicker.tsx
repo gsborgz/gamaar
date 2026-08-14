@@ -34,23 +34,25 @@ export function LibraryPicker({ libraryPath, onLibraryReady }: LibraryPickerProp
   }
 
   return (
-    <section className="panel">
-      <h2>Biblioteca</h2>
-      <p className="panel-hint">
-        Selecione a pasta que contém (ou vai conter) as subpastas{" "}
-        <code>videos/</code> e <code>images/</code>.
-      </p>
-      <div className="inline-form">
-        <input
-          type="text"
-          readOnly
-          value={libraryPath ?? ""}
-          placeholder="Nenhuma pasta selecionada"
-        />
-        <button onClick={handleChoose} disabled={busy}>
-          {busy ? "Selecionando..." : "Escolher pasta"}
-        </button>
-      </div>
+    <div className="field">
+      <label className="field-label">Pasta da biblioteca</label>
+      <input
+        className="input"
+        type="text"
+        readOnly
+        value={libraryPath ?? ""}
+        placeholder="Nenhuma pasta selecionada"
+        style={{ marginTop: 6 }}
+      />
+      <button
+        type="button"
+        className="btn btn-secondary btn-block"
+        onClick={handleChoose}
+        disabled={busy}
+        style={{ marginTop: 10 }}
+      >
+        {busy ? "Selecionando..." : "Selecionar pasta..."}
+      </button>
       {error && <p className="error-text">{error}</p>}
       {status && (
         <p className="panel-hint">
@@ -59,6 +61,6 @@ export function LibraryPicker({ libraryPath, onLibraryReady }: LibraryPickerProp
             : "catalog.json existente carregado."}
         </p>
       )}
-    </section>
+    </div>
   );
 }

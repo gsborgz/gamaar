@@ -1,40 +1,30 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { createCategory, deleteCategory, listCategories, type Category } from "./api";
+import { useState, type FormEvent } from "react";
+import type { Category } from "./api";
 
 interface CategoriesManagerProps {
-  libraryPath: string;
+  categories: Category[];
+  countByCategory: Record<string, number>;
+  onCreate: (name: string) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+  onToggleFavorite: (id: string) => Promise<void>;
 }
 
-export function CategoriesManager({ libraryPath }: CategoriesManagerProps) {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+export function CategoriesManager({
+  categories,
+  countByCategory,
+  onCreate,
+  onDelete,
+  onToggleFavorite,
+}: CategoriesManagerProps) {
   const [newName, setNewName] = useState("");
-
-  async function reload() {
-    setLoading(true);
-    setError(null);
-    try {
-      setCategories(await listCategories(libraryPath));
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [libraryPath]);
+  const [error, setError] = useState<string | null>(null);
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
     if (!newName.trim()) return;
     try {
-      await createCategory(libraryPath, newName);
+      await onCreate(newName);
       setNewName("");
-      await reload();
     } catch (err) {
       setError(String(err));
     }
@@ -42,53 +32,69 @@ export function CategoriesManager({ libraryPath }: CategoriesManagerProps) {
 
   async function handleDelete(id: string) {
     try {
-      await deleteCategory(libraryPath, id);
-      await reload();
+      await onDelete(id);
+    } catch (err) {
+      setError(String(err));
+    }
+  }
+
+  async function handleToggleFavorite(id: string) {
+    try {
+      await onToggleFavorite(id);
     } catch (err) {
       setError(String(err));
     }
   }
 
   return (
-    <section className="panel">
-      <h2>Categorias</h2>
-      <p className="panel-hint">
-        Categorias funcionam como tags que depois você vai poder atribuir aos
-        vídeos.
-      </p>
-
-      <form className="inline-form" onSubmit={handleCreate}>
+    <>
+      <form className="inline-form" style={{ maxWidth: 420 }} onSubmit={handleCreate}>
         <input
+          className="input"
           type="text"
-          placeholder="Nova categoria"
+          placeholder="Nome da nova tag"
           value={newName}
           onChange={(event) => setNewName(event.target.value)}
         />
-        <button type="submit">Adicionar categoria</button>
+        <button className="btn btn-primary" type="submit">
+          + Adicionar
+        </button>
       </form>
 
       {error && <p className="error-text">{error}</p>}
-      {loading && <p className="panel-hint">Carregando...</p>}
 
-      <div className="chip-list">
+      <div className="tag-rows">
         {categories.map((category) => (
-          <span key={category.id} className="chip">
-            {category.name}
+          <div key={category.id} className="tag-row">
+            <div className="tag-row-main">
+              <button
+                type="button"
+                className="tag-fav-btn"
+                aria-label={category.favorite ? "Remover dos favoritos" : "Favoritar"}
+                onClick={() => handleToggleFavorite(category.id)}
+              >
+                {category.favorite ? "★" : "☆"}
+              </button>
+              <span>{category.name}</span>
+              <span className="tag-row-count">
+                {countByCategory[category.id] ?? 0} título(s)
+              </span>
+            </div>
             <button
               type="button"
-              className="chip-remove"
-              aria-label={`Excluir categoria ${category.name}`}
+              className="btn btn-ghost tag-row-delete"
+              aria-label={`Excluir ${category.name}`}
               onClick={() => handleDelete(category.id)}
             >
-              ×
+              🗑
             </button>
-          </span>
+          </div>
         ))}
       </div>
 
-      {!loading && categories.length === 0 && (
+      {categories.length === 0 && (
         <p className="panel-hint">Nenhuma categoria criada ainda.</p>
       )}
-    </section>
+    </>
   );
 }

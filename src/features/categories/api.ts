@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 export interface Category {
   id: string;
   name: string;
+  favorite: boolean;
   createdAt: string;
 }
 
@@ -24,4 +25,8 @@ export function renameCategory(
 
 export function deleteCategory(libraryPath: string, id: string): Promise<void> {
   return invoke("delete_category", { libraryPath, id });
+}
+
+export function toggleFavorite(libraryPath: string, id: string): Promise<Category> {
+  return invoke<Category>("toggle_favorite", { libraryPath, id });
 }

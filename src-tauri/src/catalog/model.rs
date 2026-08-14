@@ -21,6 +21,8 @@ impl Default for Settings {
 pub struct Category {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub favorite: bool,
     #[serde(rename = "createdAt")]
     pub created_at: String,
 }
