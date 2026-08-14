@@ -17,14 +17,10 @@ impl Default for Settings {
     }
 }
 
-/// Categoria plana com no maximo um nivel de aninhamento: `parent_id` ausente
-/// significa "categoria" de topo, presente significa "subcategoria".
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Category {
     pub id: String,
     pub name: String,
-    #[serde(rename = "parentId")]
-    pub parent_id: Option<String>,
     #[serde(rename = "createdAt")]
     pub created_at: String,
 }

@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::path::PathBuf;
 
 use chrono::Utc;
@@ -12,14 +11,8 @@ pub fn list_categories(library_path: String) -> Result<Vec<Category>, String> {
     Ok(catalog.categories)
 }
 
-/// Cria uma categoria (parent_id None) ou subcategoria (parent_id Some).
-/// So permite um nivel de aninhamento: uma subcategoria nao pode ser pai de outra.
 #[tauri::command]
-pub fn create_category(
-    library_path: String,
-    name: String,
-    parent_id: Option<String>,
-) -> Result<Category, String> {
+pub fn create_category(library_path: String, name: String) -> Result<Category, String> {
     let path = PathBuf::from(library_path);
     let mut catalog = catalog::load(&path)?;
 
@@ -28,21 +21,9 @@ pub fn create_category(
         return Err("O nome da categoria nao pode ser vazio.".into());
     }
 
-    if let Some(parent_id) = &parent_id {
-        let parent = catalog
-            .categories
-            .iter()
-            .find(|c| &c.id == parent_id)
-            .ok_or_else(|| "Categoria pai nao encontrada.".to_string())?;
-        if parent.parent_id.is_some() {
-            return Err("So e permitido um nivel de subcategoria.".into());
-        }
-    }
-
     let category = Category {
         id: format!("cat_{}", Uuid::new_v4().simple()),
         name,
-        parent_id,
         created_at: Utc::now().to_rfc3339(),
     };
     catalog.categories.push(category.clone());
@@ -70,26 +51,15 @@ pub fn rename_category(library_path: String, id: String, name: String) -> Result
     Ok(())
 }
 
-/// Remove a categoria. Se for uma categoria de topo, suas subcategorias tambem
-/// sao removidas (cascade), e as referencias em videos.categoryIds sao limpas.
+/// Remove a categoria e limpa as referencias em videos.categoryIds.
 #[tauri::command]
 pub fn delete_category(library_path: String, id: String) -> Result<(), String> {
     let path = PathBuf::from(library_path);
     let mut catalog = catalog::load(&path)?;
 
-    let ids_to_remove: HashSet<String> = std::iter::once(id.clone())
-        .chain(
-            catalog
-                .categories
-                .iter()
-                .filter(|c| c.parent_id.as_deref() == Some(id.as_str()))
-                .map(|c| c.id.clone()),
-        )
-        .collect();
-
-    catalog.categories.retain(|c| !ids_to_remove.contains(&c.id));
+    catalog.categories.retain(|c| c.id != id);
     for video in catalog.videos.iter_mut() {
-        video.category_ids.retain(|cid| !ids_to_remove.contains(cid));
+        video.category_ids.retain(|cid| cid != &id);
     }
 
     catalog::save(&path, &catalog)?;

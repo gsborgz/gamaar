@@ -3,6 +3,7 @@
 mod catalog;
 mod categories;
 mod library;
+mod scanner;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -18,6 +19,8 @@ pub fn run() {
             categories::create_category,
             categories::rename_category,
             categories::delete_category,
+            scanner::scan_library,
+            scanner::confirm_rename,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
