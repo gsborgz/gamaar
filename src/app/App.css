@@ -263,6 +263,39 @@ h2 {
   background: rgba(0, 0, 0, 0.72);
 }
 
+.image-editor {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.image-editor-preview {
+  width: 80px;
+  height: 120px;
+  flex: none;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--color-neutral-800);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-divider);
+}
+
+.image-editor-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.poster-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .poster-title {
   position: absolute;
   left: 0;
@@ -282,13 +315,77 @@ h2 {
   padding-left: 2px;
 }
 
+.catalog-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.catalog-toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .search-input {
-  max-width: 520px;
+  max-width: 420px;
   width: 100%;
-  font-size: 15px;
-  padding: 12px 14px;
-  margin-bottom: 28px;
-  display: block;
+  font-size: 14px;
+  padding: 10px 14px;
+}
+
+.category-filter-dropdown {
+  position: relative;
+}
+
+.category-filter-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 200px;
+  max-width: 280px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.category-filter-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-neutral-200);
+}
+
+.category-filter-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 240px;
+  max-height: 280px;
+  overflow-y: auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  padding: 6px;
+  z-index: 10;
+}
+
+.category-filter-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 13.5px;
+}
+
+.category-filter-option:hover {
+  background: color-mix(in srgb, var(--color-text) 7%, transparent);
 }
 
 /* ---------- categorias & tags ---------- */

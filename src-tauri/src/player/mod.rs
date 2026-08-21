@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 
-use crate::catalog;
+use crate::catalog::{self, CatalogLock};
 
 const VIDEO_WINDOW_LABEL: &str = "marquee-video";
 
@@ -20,6 +20,12 @@ struct PlayerSession {
     pipe_name: String,
     video_id: String,
     library_path: String,
+    // Ultimo time-pos/duration lidos com sucesso do mpv. Serve de fallback
+    // quando o mpv ja saiu (fim natural do video, ou crash) e uma consulta
+    // IPC nesse momento falharia - sem isso, o progresso seria persistido
+    // como 0/0 mesmo que o video estivesse quase terminando.
+    last_position: f64,
+    last_duration: f64,
 }
 
 #[derive(Default)]
@@ -91,20 +97,22 @@ fn ensure_video_window(app: &AppHandle) -> Result<tauri::window::Window, String>
 }
 
 fn persist_progress(
+    catalog_lock: &CatalogLock,
     library_path: &str,
     video_id: &str,
     position: f64,
     duration: f64,
 ) -> Result<(), String> {
     let base = PathBuf::from(library_path);
-    let mut catalog = catalog::load(&base)?;
-    if let Some(video) = catalog.videos.iter_mut().find(|v| v.id == video_id) {
-        video.progress.position = position;
-        video.progress.duration = duration;
-        video.progress.completed = duration > 0.0 && position / duration >= 0.9;
-        video.progress.last_played_at = Some(Utc::now().to_rfc3339());
-    }
-    catalog::save(&base, &catalog)
+    catalog::with_catalog(catalog_lock, &base, |catalog| {
+        if let Some(video) = catalog.videos.iter_mut().find(|v| v.id == video_id) {
+            video.progress.position = position;
+            video.progress.duration = duration;
+            video.progress.completed = duration > 0.0 && position / duration >= 0.9;
+            video.progress.last_played_at = Some(Utc::now().to_rfc3339());
+        }
+        Ok(())
+    })
 }
 
 /// Lanca o mpv apontando pro arquivo resolvido a partir do catalogo, com a
@@ -114,12 +122,13 @@ fn persist_progress(
 pub async fn launch_video(
     app: AppHandle,
     state: State<'_, PlayerState>,
+    catalog_lock: State<'_, CatalogLock>,
     library_path: String,
     video_id: String,
 ) -> Result<(), String> {
-    stop_session(&app, &state)?;
+    stop_session(&app, &state, &catalog_lock)?;
 
-    let catalog = catalog::load(&PathBuf::from(&library_path))?;
+    let catalog = catalog::load_locked(&catalog_lock, &PathBuf::from(&library_path))?;
     let video = catalog
         .videos
         .iter()
@@ -154,11 +163,14 @@ pub async fn launch_video(
         .spawn()
         .map_err(|e| e.to_string())?;
 
+    let watcher_pipe_name = pipe_name.clone();
     *state.0.lock().unwrap() = Some(PlayerSession {
         child: Some(child),
         pipe_name,
         video_id: video_id.clone(),
         library_path: library_path.clone(),
+        last_position: start_at,
+        last_duration: video.progress.duration.max(0.0),
     });
 
     video_window.show().map_err(|e| e.to_string())?;
@@ -167,12 +179,40 @@ pub async fn launch_video(
     tauri::async_runtime::spawn(async move {
         while let Some(event) = rx.recv().await {
             if let CommandEvent::Terminated(_) = event {
-                let _ = app_for_watcher.emit("player://ended", ());
-                if let Some(video_window) = app_for_watcher.get_window(VIDEO_WINDOW_LABEL) {
-                    let _ = video_window.hide();
-                }
-                if let Some(player_state) = app_for_watcher.try_state::<PlayerState>() {
-                    *player_state.0.lock().unwrap() = None;
+                // So age se essa ainda for a sessao atual: se o usuario ja
+                // trocou de video (ou parou manualmente) antes desse evento
+                // chegar, o estado ja foi substituido/limpo por outra
+                // chamada e essa notificacao e de uma sessao obsoleta - agir
+                // aqui derrubaria o video que esta tocando agora.
+                let finished_session = app_for_watcher
+                    .try_state::<PlayerState>()
+                    .and_then(|player_state| {
+                        let mut guard = player_state.0.lock().unwrap();
+                        let is_current = guard
+                            .as_ref()
+                            .map(|s| s.pipe_name == watcher_pipe_name)
+                            .unwrap_or(false);
+                        if is_current {
+                            guard.take()
+                        } else {
+                            None
+                        }
+                    });
+
+                if let Some(session) = finished_session {
+                    if let Some(catalog_lock) = app_for_watcher.try_state::<CatalogLock>() {
+                        let _ = persist_progress(
+                            &catalog_lock,
+                            &session.library_path,
+                            &session.video_id,
+                            session.last_position,
+                            session.last_duration,
+                        );
+                    }
+                    let _ = app_for_watcher.emit("player://ended", ());
+                    if let Some(video_window) = app_for_watcher.get_window(VIDEO_WINDOW_LABEL) {
+                        let _ = video_window.hide();
+                    }
                 }
                 break;
             }
@@ -184,27 +224,34 @@ pub async fn launch_video(
 
 #[tauri::command]
 pub fn get_progress(state: State<'_, PlayerState>) -> Result<PlaybackProgress, String> {
-    let guard = state.0.lock().unwrap();
-    let Some(session) = guard.as_ref() else {
+    let mut guard = state.0.lock().unwrap();
+    let Some(session) = guard.as_mut() else {
         return Ok(PlaybackProgress::default());
     };
 
     let position = ipc_get_property(&session.pipe_name, "time-pos")
         .ok()
-        .and_then(|v| v.as_f64())
-        .unwrap_or(0.0);
+        .and_then(|v| v.as_f64());
     let duration = ipc_get_property(&session.pipe_name, "duration")
         .ok()
-        .and_then(|v| v.as_f64())
-        .unwrap_or(0.0);
+        .and_then(|v| v.as_f64());
     let paused = ipc_get_property(&session.pipe_name, "pause")
         .ok()
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
 
+    // Guarda a ultima leitura bem-sucedida: se o mpv sair entre esse poll e
+    // o proximo, o watcher de termino usa esse valor em vez de 0/0.
+    if let Some(p) = position {
+        session.last_position = p;
+    }
+    if let Some(d) = duration {
+        session.last_duration = d;
+    }
+
     Ok(PlaybackProgress {
-        position,
-        duration,
+        position: session.last_position,
+        duration: session.last_duration,
         paused,
         running: true,
     })
@@ -255,21 +302,34 @@ pub fn set_video_window_bounds(
         .map_err(|e| e.to_string())
 }
 
-fn stop_session(app: &AppHandle, state: &State<'_, PlayerState>) -> Result<(), String> {
+fn stop_session(
+    app: &AppHandle,
+    state: &State<'_, PlayerState>,
+    catalog_lock: &State<'_, CatalogLock>,
+) -> Result<(), String> {
     let session = state.0.lock().unwrap().take();
     let Some(mut session) = session else {
         return Ok(());
     };
 
+    // Se o mpv ja saiu (corrida com o watcher de termino, ou crash), a
+    // consulta IPC falha e cai no ultimo valor conhecido em vez de 0/0 -
+    // sem isso um video quase terminado teria o progresso zerado aqui.
     let position = ipc_get_property(&session.pipe_name, "time-pos")
         .ok()
         .and_then(|v| v.as_f64())
-        .unwrap_or(0.0);
+        .unwrap_or(session.last_position);
     let duration = ipc_get_property(&session.pipe_name, "duration")
         .ok()
         .and_then(|v| v.as_f64())
-        .unwrap_or(0.0);
-    let _ = persist_progress(&session.library_path, &session.video_id, position, duration);
+        .unwrap_or(session.last_duration);
+    let _ = persist_progress(
+        catalog_lock,
+        &session.library_path,
+        &session.video_id,
+        position,
+        duration,
+    );
 
     if let Some(child) = session.child.take() {
         let _ = child.kill();
@@ -281,6 +341,24 @@ fn stop_session(app: &AppHandle, state: &State<'_, PlayerState>) -> Result<(), S
 }
 
 #[tauri::command]
-pub fn stop(app: AppHandle, state: State<'_, PlayerState>) -> Result<(), String> {
-    stop_session(&app, &state)
+pub fn stop(
+    app: AppHandle,
+    state: State<'_, PlayerState>,
+    catalog_lock: State<'_, CatalogLock>,
+) -> Result<(), String> {
+    stop_session(&app, &state, &catalog_lock)
+}
+
+/// Chamado a partir do handler de fechamento da janela principal (fora do
+/// contexto de um command do Tauri) para garantir que o mpv seja morto e o
+/// progresso persistido mesmo se o app for fechado pelo X da janela em vez
+/// de qualquer fluxo que passe pelo React.
+pub fn stop_on_app_close(app: &AppHandle) {
+    let Some(state) = app.try_state::<PlayerState>() else {
+        return;
+    };
+    let Some(catalog_lock) = app.try_state::<CatalogLock>() else {
+        return;
+    };
+    let _ = stop_session(app, &state, &catalog_lock);
 }

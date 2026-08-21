@@ -1,27 +1,25 @@
 import type { Category } from "../features/categories/api";
 
-export type View = "home" | "filtered" | "search" | "tags";
+export type View = "home" | "tags";
 
 interface SidebarProps {
   view: View;
-  activeFilterId: string | null;
+  activeFilterIds: string[];
   pinnedCategories: Category[];
   libraryPath: string | null;
   onGoHome: () => void;
   onSelectFilter: (id: string) => void;
-  onOpenSearch: () => void;
   onOpenTags: () => void;
   onOpenSettings: () => void;
 }
 
 export function Sidebar({
   view,
-  activeFilterId,
+  activeFilterIds,
   pinnedCategories,
   libraryPath,
   onGoHome,
   onSelectFilter,
-  onOpenSearch,
   onOpenTags,
   onOpenSettings,
 }: SidebarProps) {
@@ -36,7 +34,11 @@ export function Sidebar({
         <span className="brand-wordmark">Marquee</span>
       </div>
 
-      <button type="button" className={navClass(view === "home")} onClick={onGoHome}>
+      <button
+        type="button"
+        className={navClass(view === "home" && activeFilterIds.length === 0)}
+        onClick={onGoHome}
+      >
         <span className="nav-icon" aria-hidden="true">
           ⌂
         </span>
@@ -47,7 +49,11 @@ export function Sidebar({
         <button
           key={category.id}
           type="button"
-          className={navClass(view === "filtered" && activeFilterId === category.id)}
+          className={navClass(
+            view === "home" &&
+              activeFilterIds.length === 1 &&
+              activeFilterIds[0] === category.id,
+          )}
           onClick={() => onSelectFilter(category.id)}
         >
           <span className="nav-icon" aria-hidden="true">
@@ -56,17 +62,6 @@ export function Sidebar({
           <span>{category.name}</span>
         </button>
       ))}
-
-      <button
-        type="button"
-        className={navClass(view === "search")}
-        onClick={onOpenSearch}
-      >
-        <span className="nav-icon" aria-hidden="true">
-          ⌕
-        </span>
-        <span>Buscar</span>
-      </button>
 
       <div style={{ flex: 1 }} />
 

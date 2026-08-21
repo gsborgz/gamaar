@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { bootstrapLibrary, getLastLibraryPath } from "../features/library/api";
 import { LibraryPicker } from "../features/library/LibraryPicker";
 import {
@@ -9,6 +9,7 @@ import {
   type Category,
 } from "../features/categories/api";
 import { CategoriesManager } from "../features/categories/CategoriesManager";
+import { CategoryFilterDropdown } from "../features/categories/CategoryFilterDropdown";
 import {
   confirmRename,
   scanLibrary,
@@ -22,6 +23,7 @@ import { PlayerOverlay } from "../features/player/PlayerOverlay";
 import { Sidebar, type View } from "./Sidebar";
 import { Shelf } from "../shared/Shelf";
 import { PosterCard } from "../shared/PosterCard";
+import { videoImageSrc } from "../features/catalog/imageSrc";
 import "./tokens.css";
 import "../shared/ui.css";
 import "./App.css";
@@ -42,7 +44,7 @@ function App() {
   const [renameCandidates, setRenameCandidates] = useState<RenameCandidate[]>([]);
 
   const [view, setView] = useState<View>("home");
-  const [activeFilterId, setActiveFilterId] = useState<string | null>(null);
+  const [activeFilterIds, setActiveFilterIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [showSettings, setShowSettings] = useState(false);
   const [editingVideoId, setEditingVideoId] = useState<string | null>(null);
@@ -64,11 +66,15 @@ function App() {
 
   async function handleConfirmRename(candidate: RenameCandidate) {
     if (!libraryPath) return;
-    await confirmRename(libraryPath, candidate.missingVideoId, candidate.newPath);
-    setRenameCandidates((prev) =>
-      prev.filter((c) => c.missingVideoId !== candidate.missingVideoId),
-    );
-    setVideos(await listVideos(libraryPath));
+    try {
+      await confirmRename(libraryPath, candidate.missingVideoId, candidate.newPath);
+      setRenameCandidates((prev) =>
+        prev.filter((c) => c.missingVideoId !== candidate.missingVideoId),
+      );
+      setVideos(await listVideos(libraryPath));
+    } catch (err) {
+      setError(String(err));
+    }
   }
 
   useEffect(() => {
@@ -95,14 +101,18 @@ function App() {
 
   function goHome() {
     setView("home");
-    setActiveFilterId(null);
+    setActiveFilterIds([]);
+    setSearchQuery("");
   }
   function selectFilter(id: string) {
-    setView("filtered");
-    setActiveFilterId(id);
+    setView("home");
+    setActiveFilterIds([id]);
   }
-  function openSearch() {
-    setView("search");
+  function toggleFilterTag(id: string) {
+    setView("home");
+    setActiveFilterIds((prev) =>
+      prev.includes(id) ? prev.filter((existing) => existing !== id) : [...prev, id],
+    );
   }
   function openTags() {
     setView("tags");
@@ -123,7 +133,7 @@ function App() {
     ]);
     setCategories(cats);
     setVideos(vids);
-    if (activeFilterId === id) goHome();
+    setActiveFilterIds((prev) => prev.filter((existing) => existing !== id));
   }
 
   async function handleToggleFavorite(id: string) {
@@ -143,44 +153,63 @@ function App() {
     setVideos((prev) => prev.map((v) => (v.id === editingVideoId ? updated : v)));
   }
 
-  const pinnedCategories = categories.filter((c) => c.favorite);
-  const countByCategory = Object.fromEntries(
-    categories.map((c) => [c.id, videos.filter((v) => v.categoryIds.includes(c.id)).length]),
+  function handleVideoUpdated(updated: Video) {
+    setVideos((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));
+  }
+
+  const pinnedCategories = useMemo(
+    () => categories.filter((c) => c.favorite),
+    [categories],
+  );
+  const countByCategory = useMemo(
+    () =>
+      Object.fromEntries(
+        categories.map((c) => [c.id, videos.filter((v) => v.categoryIds.includes(c.id)).length]),
+      ),
+    [categories, videos],
   );
 
-  const continueWatching = videos.filter(
-    (v) => v.progress.position > 0 && !v.progress.completed,
+  const continueWatching = useMemo(
+    () => videos.filter((v) => v.progress.position > 0 && !v.progress.completed),
+    [videos],
   );
-  const recentlyAdded = [...videos].sort((a, b) => (a.addedAt < b.addedAt ? 1 : -1));
-  const shelves = categories
-    .map((category) => ({
-      category,
-      videos: videos.filter((v) => v.categoryIds.includes(category.id)),
-    }))
-    .filter((shelf) => shelf.videos.length > 0);
-
-  const activeFilterCategory = categories.find((c) => c.id === activeFilterId) ?? null;
-  const filteredVideos = activeFilterId
-    ? videos.filter((v) => v.categoryIds.includes(activeFilterId))
-    : [];
+  const recentlyAdded = useMemo(
+    () => [...videos].sort((a, b) => (a.addedAt < b.addedAt ? 1 : -1)),
+    [videos],
+  );
+  const shelves = useMemo(
+    () =>
+      categories
+        .map((category) => ({
+          category,
+          videos: videos.filter((v) => v.categoryIds.includes(category.id)),
+        }))
+        .filter((shelf) => shelf.videos.length > 0),
+    [categories, videos],
+  );
 
   const query = searchQuery.trim().toLowerCase();
-  const categoryNameById = new Map(categories.map((c) => [c.id, c.name.toLowerCase()]));
-  const searchResults = query
-    ? videos.filter(
-        (v) =>
+  const isFiltering = query.length > 0 || activeFilterIds.length > 0;
+  const catalogResults = useMemo(
+    () =>
+      videos.filter((v) => {
+        const matchesQuery =
+          query.length === 0 ||
           v.title.toLowerCase().includes(query) ||
-          v.categoryIds.some((id) => (categoryNameById.get(id) ?? "").includes(query)),
-      )
-    : [];
+          v.categoryIds.some((id) =>
+            (categories.find((c) => c.id === id)?.name.toLowerCase() ?? "").includes(query),
+          );
+        const matchesTags = activeFilterIds.every((id) => v.categoryIds.includes(id));
+        return matchesQuery && matchesTags;
+      }),
+    [videos, categories, query, activeFilterIds],
+  );
 
   const editingVideo = videos.find((v) => v.id === editingVideoId) ?? null;
   const playingVideo = videos.find((v) => v.id === playingVideoId) ?? null;
 
   let pageTitle = "Início";
-  if (view === "filtered") pageTitle = activeFilterCategory?.name ?? "";
-  else if (view === "search") pageTitle = "Buscar";
-  else if (view === "tags") pageTitle = "Categorias & Tags";
+  if (view === "tags") pageTitle = "Categorias & Tags";
 
   if (restoring) {
     return (
@@ -206,12 +235,11 @@ function App() {
     <div className="app-shell-layout">
       <Sidebar
         view={view}
-        activeFilterId={activeFilterId}
+        activeFilterIds={activeFilterIds}
         pinnedCategories={pinnedCategories}
         libraryPath={libraryPath}
         onGoHome={goHome}
         onSelectFilter={selectFilter}
-        onOpenSearch={openSearch}
         onOpenTags={openTags}
         onOpenSettings={() => setShowSettings(true)}
       />
@@ -219,8 +247,26 @@ function App() {
       <main className="main-area">
         <header className="main-header">
           <h1>{pageTitle}</h1>
-          {view === "filtered" && (
-            <p className="panel-hint">{filteredVideos.length} título(s)</p>
+          {view === "home" && (
+            <div className="catalog-toolbar">
+              <div className="catalog-toolbar-row">
+                <input
+                  className="input search-input"
+                  type="text"
+                  placeholder="Buscar por título ou tag..."
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                />
+                <CategoryFilterDropdown
+                  categories={categories}
+                  selectedIds={activeFilterIds}
+                  onToggle={toggleFilterTag}
+                />
+                {isFiltering && (
+                  <span className="panel-hint">{catalogResults.length} título(s)</span>
+                )}
+              </div>
+            </div>
           )}
           {view === "tags" && (
             <p className="panel-hint">
@@ -232,12 +278,33 @@ function App() {
         <div className="main-content">
           {error && <p className="error-text">{error}</p>}
 
-          {view === "home" && (
+          {view === "home" && isFiltering && (
+            <>
+              {catalogResults.length === 0 && (
+                <p className="panel-hint">Nenhum resultado encontrado.</p>
+              )}
+              <div className="poster-grid">
+                {catalogResults.map((video) => (
+                  <PosterCard
+                    key={video.id}
+                    id={video.id}
+                    title={video.title}
+                    imageSrc={videoImageSrc(libraryPath, video)}
+                    onClick={() => setPlayingVideoId(video.id)}
+                    onEditTags={() => setEditingVideoId(video.id)}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+
+          {view === "home" && !isFiltering && (
             <>
               {continueWatching.length > 0 && (
                 <Shelf
                   title="Continuar assistindo"
                   videos={continueWatching}
+                  libraryPath={libraryPath}
                   onPlay={setPlayingVideoId}
                   onEditTags={setEditingVideoId}
                 />
@@ -246,6 +313,7 @@ function App() {
                 <Shelf
                   title="Todos os vídeos"
                   videos={recentlyAdded}
+                  libraryPath={libraryPath}
                   onPlay={setPlayingVideoId}
                   onEditTags={setEditingVideoId}
                 />
@@ -255,6 +323,7 @@ function App() {
                   key={shelf.category.id}
                   title={shelf.category.name}
                   videos={shelf.videos}
+                  libraryPath={libraryPath}
                   onSeeAll={() => selectFilter(shelf.category.id)}
                   onPlay={setPlayingVideoId}
                   onEditTags={setEditingVideoId}
@@ -266,54 +335,6 @@ function App() {
                   e abra as Configurações para escanear novamente.
                 </p>
               )}
-            </>
-          )}
-
-          {view === "filtered" && (
-            <div className="poster-grid">
-              {filteredVideos.map((video) => (
-                <PosterCard
-                  key={video.id}
-                  id={video.id}
-                  title={video.title}
-                  onClick={() => setPlayingVideoId(video.id)}
-                  onEditTags={() => setEditingVideoId(video.id)}
-                />
-              ))}
-            </div>
-          )}
-
-          {view === "search" && (
-            <>
-              <input
-                className="input search-input"
-                type="text"
-                placeholder="Buscar por título ou tag..."
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                autoFocus
-              />
-              {query.length === 0 && (
-                <p className="panel-hint">
-                  Digite um título ou o nome de uma tag para buscar no seu catálogo.
-                </p>
-              )}
-              {query.length > 0 && searchResults.length === 0 && (
-                <p className="panel-hint">
-                  Nenhum resultado encontrado para &quot;{searchQuery}&quot;.
-                </p>
-              )}
-              <div className="poster-grid">
-                {searchResults.map((video) => (
-                  <PosterCard
-                    key={video.id}
-                    id={video.id}
-                    title={video.title}
-                    onClick={() => setPlayingVideoId(video.id)}
-                    onEditTags={() => setEditingVideoId(video.id)}
-                  />
-                ))}
-              </div>
             </>
           )}
 
@@ -344,15 +365,18 @@ function App() {
 
       {editingVideo && (
         <VideoTagEditor
+          libraryPath={libraryPath}
           video={editingVideo}
           categories={categories}
           onToggleCategory={handleToggleVideoCategory}
+          onVideoUpdated={handleVideoUpdated}
           onClose={() => setEditingVideoId(null)}
         />
       )}
 
       {playingVideo && (
         <PlayerOverlay
+          key={playingVideo.id}
           libraryPath={libraryPath}
           video={playingVideo}
           onClose={() => setPlayingVideoId(null)}

@@ -69,9 +69,11 @@ export function PlayerOverlay({ libraryPath, video, onClose }: PlayerOverlayProp
     const unlistenResized = win.onResized(syncBounds);
     const unlistenMoved = win.onMoved(syncBounds);
 
+    // O bounds da janela ja e mantido em dia pelo ResizeObserver + onResized
+    // + onMoved acima (evento real, nao precisa de poll); esse interval so
+    // cobre o progresso do mpv, que não tem como ser "empurrado" via evento.
     const interval = setInterval(async () => {
       if (!active) return;
-      await syncBounds();
       try {
         const next = await getProgress();
         if (active) setProgress(next);

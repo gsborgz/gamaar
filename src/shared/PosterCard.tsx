@@ -3,6 +3,7 @@ import { gradientForId } from "./gradientForId";
 interface PosterCardProps {
   id: string;
   title: string;
+  imageSrc?: string;
   metaText?: string;
   fixedWidth?: boolean;
   onClick: () => void;
@@ -12,6 +13,7 @@ interface PosterCardProps {
 export function PosterCard({
   id,
   title,
+  imageSrc,
   metaText,
   fixedWidth,
   onClick,
@@ -21,7 +23,7 @@ export function PosterCard({
     <div className={fixedWidth ? "poster-wrapper poster-wrapper-fixed" : "poster-wrapper"}>
       <div
         className="poster"
-        style={{ background: gradientForId(id) }}
+        style={imageSrc ? undefined : { background: gradientForId(id) }}
         onClick={onClick}
         onKeyDown={(event) => {
           if (event.key === "Enter") onClick();
@@ -30,6 +32,7 @@ export function PosterCard({
         role="button"
         aria-label={title}
       >
+        {imageSrc && <img className="poster-image" src={imageSrc} alt="" />}
         {onEditTags && (
           <button
             type="button"
