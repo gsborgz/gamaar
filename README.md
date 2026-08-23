@@ -1,8 +1,10 @@
-# Marquee
+# Gamaar
 
-**Marquee** é um "Netflix pessoal": um catálogo e player de vídeos que roda inteiramente na sua máquina, apontando para uma pasta de vídeos que você já tem no disco. Ele não hospeda, baixa nem copia nenhum conteúdo — só organiza, cataloga e reproduz o que já existe localmente, com uma interface no estilo streaming (prateleiras por categoria, busca, "continuar assistindo", capas customizadas).
+**Gamaar** é um "Netflix pessoal": um catálogo e player de vídeos que roda inteiramente na sua máquina, apontando para uma pasta de vídeos que você já tem no disco. Ele não hospeda, baixa nem copia nenhum conteúdo — só organiza, cataloga e reproduz o que já existe localmente, com uma interface no estilo streaming (prateleiras por categoria, busca, "continuar assistindo", capas customizadas).
 
 A biblioteca é 100% portátil: tudo o que o app precisa (catálogo, categorias, progresso, capas) fica dentro da própria pasta selecionada, em arquivos comuns (`catalog.json` + `images/`), então dá pra mover a pasta inteira pra outra máquina sem perder nada.
+
+> O nome **Gamaar** é uma referência ao *Le Gamaar*, o cinema fictício de Paris administrado por Shosanna Dreyfus em *Bastardos Inglórios* (2009), de Quentin Tarantino.
 
 ## Principais funcionalidades
 

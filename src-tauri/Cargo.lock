@@ -1162,6 +1162,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "gamaar"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "image",
+ "interprocess",
+ "raw-window-handle",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-shell",
+ "uuid",
+ "walkdir",
+]
+
+[[package]]
 name = "gdk"
 version = "0.18.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2102,25 +2121,6 @@ dependencies = [
  "log",
  "tendril",
  "web_atoms",
-]
-
-[[package]]
-name = "marquee"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "image",
- "interprocess",
- "raw-window-handle",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-shell",
- "uuid",
- "walkdir",
 ]
 
 [[package]]

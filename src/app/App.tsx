@@ -222,7 +222,7 @@ function App() {
   if (!libraryPath) {
     return (
       <div className="empty-state">
-        <h1 className="brand-wordmark-lg">Marquee</h1>
+        <h1 className="brand-wordmark-lg">Gamaar</h1>
         <div className="empty-state-card">
           <LibraryPicker libraryPath={libraryPath} onLibraryReady={handleLibraryReady} />
           {error && <p className="error-text">{error}</p>}

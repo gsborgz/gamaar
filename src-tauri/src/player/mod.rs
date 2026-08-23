@@ -13,7 +13,7 @@ use tauri_plugin_shell::ShellExt;
 
 use crate::catalog::{self, CatalogLock};
 
-const VIDEO_WINDOW_LABEL: &str = "marquee-video";
+const VIDEO_WINDOW_LABEL: &str = "gamaar-video";
 
 struct PlayerSession {
     child: Option<CommandChild>,
@@ -145,7 +145,7 @@ pub async fn launch_video(
     let video_window = ensure_video_window(&app)?;
     let hwnd = window_hwnd(&video_window)?;
 
-    let pipe_name = format!("marquee-mpv-{}", uuid::Uuid::new_v4().simple());
+    let pipe_name = format!("gamaar-mpv-{}", uuid::Uuid::new_v4().simple());
     let start_at = video.progress.position.max(0.0);
 
     let (mut rx, child) = app

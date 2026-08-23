@@ -31,7 +31,7 @@ export function Sidebar({
     <aside className="sidebar">
       <div className="brand">
         <div className="brand-mark">M</div>
-        <span className="brand-wordmark">Marquee</span>
+        <span className="brand-wordmark">Gamaar</span>
       </div>
 
       <button
